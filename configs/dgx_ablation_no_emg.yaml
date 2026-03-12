@@ -1,0 +1,9 @@
+model:
+  variant: dual_branch_no_emg
+
+train:
+  run_name: dgx_ablation_no_emg
+  device: auto
+  amp: true
+  batch_size: 256
+  num_workers: 8

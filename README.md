@@ -21,6 +21,28 @@ End-to-end pipeline for protective behavior binary classification using the prov
 python -m pip install -r requirements.txt
 ```
 
+## DGX Quickstart
+On DGX, run from repository root:
+```bash
+./scripts/dgx_setup_env.sh
+./scripts/dgx_run_main.sh
+```
+
+Run all required experiments (main + baselines + ablations):
+```bash
+./scripts/dgx_run_all_experiments.sh
+```
+
+Predict on a folder (same `.mat` format):
+```bash
+./scripts/dgx_predict.sh <input_dir> <output_csv> [config] [checkpoint]
+```
+
+One-command quickstart:
+```bash
+./scripts/dgx_quickstart.sh
+```
+
 ## Train
 ```bash
 python main.py train --config configs/default.yaml --fold all

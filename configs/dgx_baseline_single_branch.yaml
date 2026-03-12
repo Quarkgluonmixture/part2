@@ -1,0 +1,9 @@
+model:
+  variant: single_branch_tcn
+
+train:
+  run_name: dgx_baseline_single_branch_tcn
+  device: auto
+  amp: true
+  batch_size: 256
+  num_workers: 8

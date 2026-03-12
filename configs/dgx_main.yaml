@@ -1,0 +1,11 @@
+train:
+  run_name: dgx_main_dual_branch
+  device: auto
+  amp: true
+  batch_size: 256
+  num_workers: 8
+  pin_memory: true
+
+evaluate:
+  bootstrap_iters: 2000
+  top_error_plots: 12
