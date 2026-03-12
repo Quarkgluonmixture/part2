@@ -1,0 +1,5 @@
+model:
+  variant: majority_baseline
+
+train:
+  run_name: baseline_majority

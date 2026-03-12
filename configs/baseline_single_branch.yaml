@@ -1,0 +1,5 @@
+model:
+  variant: single_branch_tcn
+
+train:
+  run_name: baseline_single_branch_tcn

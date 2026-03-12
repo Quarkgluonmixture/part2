@@ -1,0 +1,5 @@
+model:
+  variant: dual_branch_no_emg
+
+train:
+  run_name: ablation_no_emg

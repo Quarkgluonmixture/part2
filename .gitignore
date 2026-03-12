@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+.env
+.pytest_cache/
+.mypy_cache/
+outputs/
+*.pt
+*.npz
+.DS_Store
+train/*.mat
+validation/*.mat
+README-CoordinateData.docx

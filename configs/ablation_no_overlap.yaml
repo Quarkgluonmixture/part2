@@ -1,0 +1,5 @@
+window:
+  stride: 180
+
+train:
+  run_name: ablation_no_overlap
