@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Sampler
 
 from .data import WindowDataset, window_collate_fn
 
@@ -18,11 +18,13 @@ def create_dataloader(
     num_workers: int,
     pin_memory: bool,
     shuffle: bool,
+    sampler: Sampler[int] | None = None,
 ) -> DataLoader:
     return DataLoader(
         dataset,
         batch_size=batch_size,
-        shuffle=shuffle,
+        shuffle=shuffle if sampler is None else False,
+        sampler=sampler,
         num_workers=num_workers,
         pin_memory=pin_memory,
         collate_fn=window_collate_fn,

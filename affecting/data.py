@@ -48,6 +48,7 @@ class DataRepository:
     def __init__(self, roots: Iterable[str | Path]) -> None:
         self.roots = [Path(root) for root in roots]
         self._cache: dict[Path, np.ndarray] = {}
+        self._feature_cache: dict[tuple[Path, str, int], np.ndarray] = {}
         self._file_by_name: dict[str, FileMeta] = {}
 
     def discover_files(self) -> list[FileMeta]:
@@ -87,18 +88,35 @@ class DataRepository:
             self._cache[path] = arr
         return self._cache[path]
 
-    def compute_feature_stats(self, subject_ids: set[str], files: list[FileMeta]) -> tuple[np.ndarray, np.ndarray]:
+    def load_feature_matrix(self, file_path: str | Path, feature_set: str, emg_rms_window: int) -> np.ndarray:
+        path = Path(file_path)
+        key = (path, feature_set, int(emg_rms_window))
+        if key not in self._feature_cache:
+            arr = self.load_array(path)
+            raw70 = arr[:, :70].astype(np.float32)
+            feat = build_feature_matrix(raw70, feature_set=feature_set, emg_rms_window=emg_rms_window)
+            self._feature_cache[key] = feat
+        return self._feature_cache[key]
+
+    def compute_feature_stats(
+        self,
+        subject_ids: set[str],
+        files: list[FileMeta],
+        feature_set: str,
+        emg_rms_window: int,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        layout = get_feature_layout(feature_set)
         total_count = 0
-        sum_vec = np.zeros(70, dtype=np.float64)
-        sq_sum_vec = np.zeros(70, dtype=np.float64)
+        sum_vec = np.zeros(layout["total_dim"], dtype=np.float64)
+        sq_sum_vec = np.zeros(layout["total_dim"], dtype=np.float64)
 
         selected_files = [f for f in files if f.subject_id in subject_ids]
         if not selected_files:
             raise RuntimeError("No files selected for computing feature stats")
 
         for meta in selected_files:
-            arr = self.load_array(meta.path)
-            x = arr[:, :70].astype(np.float64)
+            feat = self.load_feature_matrix(meta.path, feature_set=feature_set, emg_rms_window=emg_rms_window)
+            x = feat.astype(np.float64)
             total_count += x.shape[0]
             sum_vec += x.sum(axis=0)
             sq_sum_vec += np.square(x).sum(axis=0)
@@ -113,6 +131,55 @@ class DataRepository:
 def _mode_int(values: np.ndarray) -> int:
     unique, counts = np.unique(values.astype(int), return_counts=True)
     return int(unique[np.argmax(counts)])
+
+
+def _rolling_rms(x: np.ndarray, window: int) -> np.ndarray:
+    window = max(int(window), 1)
+    n, c = x.shape
+    out = np.zeros((n, c), dtype=np.float32)
+    ones = np.ones(window, dtype=np.float32)
+
+    # Causal RMS with variable denominator near sequence start.
+    denom = np.convolve(np.ones(n, dtype=np.float32), ones, mode="full")[:n]
+    denom = np.maximum(denom, 1.0)
+
+    for ch in range(c):
+        sq = x[:, ch].astype(np.float32) ** 2
+        num = np.convolve(sq, ones, mode="full")[:n]
+        out[:, ch] = np.sqrt(num / denom)
+
+    return out
+
+
+def get_feature_layout(feature_set: str) -> dict[str, int]:
+    if feature_set == "raw":
+        return {"mocap_dim": 66, "emg_dim": 4, "total_dim": 70}
+    if feature_set == "engineered":
+        # MoCap: raw/vel/acc (66*3), EMG: raw+rms (4*2)
+        return {"mocap_dim": 198, "emg_dim": 8, "total_dim": 206}
+    raise ValueError(f"Unknown data.feature_set: {feature_set}")
+
+
+def build_feature_matrix(raw70: np.ndarray, feature_set: str, emg_rms_window: int) -> np.ndarray:
+    if raw70.ndim != 2 or raw70.shape[1] != 70:
+        raise ValueError(f"Expected raw70 to be [T,70], got shape={raw70.shape}")
+
+    mocap = raw70[:, :66].astype(np.float32)
+    emg = raw70[:, 66:70].astype(np.float32)
+
+    if feature_set == "raw":
+        return np.concatenate([mocap, emg], axis=1).astype(np.float32)
+
+    if feature_set != "engineered":
+        raise ValueError(f"Unknown data.feature_set: {feature_set}")
+
+    vel = np.vstack([np.zeros((1, mocap.shape[1]), dtype=np.float32), np.diff(mocap, axis=0)])
+    acc = np.vstack([np.zeros((1, vel.shape[1]), dtype=np.float32), np.diff(vel, axis=0)])
+    emg_rms = _rolling_rms(emg, window=emg_rms_window)
+
+    mocap_feat = np.concatenate([mocap, vel, acc], axis=1)
+    emg_feat = np.concatenate([emg, emg_rms], axis=1)
+    return np.concatenate([mocap_feat, emg_feat], axis=1).astype(np.float32)
 
 
 def build_window_records(
@@ -219,19 +286,42 @@ class WindowDataset(Dataset):
         records: list[WindowRecord],
         feature_mean: np.ndarray,
         feature_std: np.ndarray,
+        feature_set: str = "raw",
+        emg_rms_window: int = 9,
     ) -> None:
-        self.repository = repository
         self.records = records
         self.feature_mean = feature_mean.astype(np.float32)
         self.feature_std = feature_std.astype(np.float32)
+        self.feature_set = feature_set
+        self.emg_rms_window = int(emg_rms_window)
+
+        # Warm up the repository's built-in LRU cache so every subsequent
+        # __getitem__ call is a pure in-memory lookup (no disk I/O).
+        unique_paths = {r.file_path for r in records}
+        for path in unique_paths:
+            repository.load_array(path)
+            repository.load_feature_matrix(path, feature_set=self.feature_set, emg_rms_window=self.emg_rms_window)
+
+        if self.feature_mean.shape[0] != self.feature_std.shape[0]:
+            raise ValueError("feature_mean and feature_std must have the same length")
+
+        self.repository = repository
 
     def __len__(self) -> int:
         return len(self.records)
 
     def __getitem__(self, idx: int) -> dict[str, object]:
         record = self.records[idx]
-        arr = self.repository.load_array(record.file_path)
-        x = arr[record.window_start : record.window_end, :70].astype(np.float32)
+        feat = self.repository.load_feature_matrix(
+            record.file_path,
+            feature_set=self.feature_set,
+            emg_rms_window=self.emg_rms_window,
+        )
+        x = feat[record.window_start : record.window_end].astype(np.float32)
+        if x.shape[1] != self.feature_mean.shape[0]:
+            raise ValueError(
+                f"Feature dimension mismatch: got {x.shape[1]} but stats dim is {self.feature_mean.shape[0]}"
+            )
         x = (x - self.feature_mean) / self.feature_std
 
         return {

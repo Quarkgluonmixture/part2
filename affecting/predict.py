@@ -94,8 +94,18 @@ def run_predict(
 
         mean = np.asarray(ckpt["normalization"]["mean"], dtype=np.float32)
         std = np.asarray(ckpt["normalization"]["std"], dtype=np.float32)
+        feature_cfg = ckpt.get("feature_config", {})
+        feature_set = str(feature_cfg.get("feature_set", cfg["data"].get("feature_set", "raw")))
+        emg_rms_window = int(feature_cfg.get("emg_rms_window", cfg["data"].get("emg_rms_window", 9)))
 
-        dataset = WindowDataset(repository, records, mean, std)
+        dataset = WindowDataset(
+            repository,
+            records,
+            mean,
+            std,
+            feature_set=feature_set,
+            emg_rms_window=emg_rms_window,
+        )
         dataloader = create_dataloader(
             dataset,
             batch_size=int(cfg["train"]["batch_size"]),

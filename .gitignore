@@ -8,6 +8,8 @@ __pycache__/
 outputs/
 *.pt
 *.npz
+run_*.log
+logs/
 .DS_Store
 train/*.mat
 validation/*.mat

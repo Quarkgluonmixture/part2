@@ -33,6 +33,23 @@ Run all required experiments (main + baselines + ablations):
 ./scripts/dgx_run_all_experiments.sh
 ```
 
+Distinction sprint workflow (two-stage screening + final pack):
+```bash
+./scripts/dgx_run_stageA_screen.sh
+./scripts/dgx_run_stageB_final.sh
+./scripts/dgx_run_distinction_pack.sh
+```
+
+Distinction v2 workflow (default: detached/background + silent log, safe if local machine disconnects):
+```bash
+./scripts/dgx_run_distinction_v2.sh --phase all
+tail -f run_distinction_v2.log
+```
+
+Notes:
+- `dgx_run_distinction_v2.sh` waits for GPU idle before each training run (to avoid pathological slowdown from cross-project contention).
+- Optional timeout controls: `GPU_WAIT_TIMEOUT_SEC=<sec>` and `GPU_WAIT_POLL_SEC=<sec>`.
+
 Predict on a folder (same `.mat` format):
 ```bash
 ./scripts/dgx_predict.sh <input_dir> <output_csv> [config] [checkpoint]
@@ -42,6 +59,9 @@ One-command quickstart:
 ```bash
 ./scripts/dgx_quickstart.sh
 ```
+
+Machine-specific troubleshooting notes:
+- `DGX_SPARK_MACHINE_QUIRKS.md`
 
 ## Train
 ```bash
@@ -84,6 +104,11 @@ python main.py train --config configs/baseline_single_branch.yaml --fold all
 python main.py train --config configs/ablation_no_emg.yaml --fold all
 python main.py train --config configs/ablation_no_overlap.yaml --fold all
 ```
+
+Three fusion-level configs:
+- `configs/dgx_fusion_early.yaml` (early fusion)
+- `configs/dgx_fusion_middle.yaml` (middle fusion / dual branch)
+- `configs/dgx_fusion_late.yaml` (late fusion)
 
 ## Output Artifacts (per run)
 - `effective_config.yaml`

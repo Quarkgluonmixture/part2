@@ -10,9 +10,13 @@ import torch
 
 from .data import DataRepository, WindowDataset, build_window_records, split_train_test_records
 from .engine import create_dataloader, infer_model
-from .metrics import bootstrap_metric_by_subject, compute_binary_metrics, metrics_from_prediction_frame
+from .metrics import (
+    bootstrap_metric_by_subject,
+    confusion_from_binary,
+    metrics_from_prediction_frame,
+)
 from .models import MajorityBaseline, build_model
-from .utils import ensure_dir, load_json, resolve_device, save_json
+from .utils import ensure_dir, resolve_device, save_json
 
 
 def _resolve_run_dir(checkpoint: str, output_dir: str) -> Path:
@@ -51,22 +55,39 @@ def _load_predictions_from_run(run_dir: Path) -> pd.DataFrame:
     return out
 
 
-def _group_metrics(df: pd.DataFrame, group_col: str, threshold: float) -> pd.DataFrame:
+def _group_metrics(df: pd.DataFrame, group_col: str, threshold: float, use_existing_pred: bool) -> pd.DataFrame:
     rows: list[dict[str, float | int | str]] = []
     for group_val, part in df.groupby(group_col):
-        metrics = metrics_from_prediction_frame(part, threshold=threshold)
+        metrics = metrics_from_prediction_frame(
+            part,
+            threshold=threshold,
+            use_existing_pred=use_existing_pred,
+        )
         row = {group_col: group_val, "n_windows": len(part), **metrics}
         rows.append(row)
     return pd.DataFrame(rows).sort_values(group_col).reset_index(drop=True)
 
 
-def _build_bootstrap_ci(df: pd.DataFrame, cfg: dict[str, Any], threshold: float) -> dict[str, dict[str, float]]:
+def _build_bootstrap_ci(
+    df: pd.DataFrame,
+    cfg: dict[str, Any],
+    threshold: float,
+    use_existing_pred: bool,
+) -> dict[str, dict[str, float]]:
+    if df.empty:
+        return {}
+
     metrics_to_ci = ["macro_f1", "f1_pos", "precision_pos", "recall_pos", "balanced_accuracy", "roc_auc", "pr_auc"]
     ci_out: dict[str, dict[str, float]] = {}
 
     for metric_name in metrics_to_ci:
+
         def _metric_fn(sampled_df: pd.DataFrame, name: str = metric_name) -> float:
-            m = metrics_from_prediction_frame(sampled_df, threshold=threshold)
+            m = metrics_from_prediction_frame(
+                sampled_df,
+                threshold=threshold,
+                use_existing_pred=use_existing_pred,
+            )
             return float(m[name])
 
         mean, low, high = bootstrap_metric_by_subject(
@@ -144,10 +165,100 @@ def _plot_error_cases(
         plt.close(fig)
 
 
+def _get_y_pred(df: pd.DataFrame, threshold: float, use_existing_pred: bool) -> np.ndarray:
+    if use_existing_pred and "pred" in df.columns:
+        return df["pred"].to_numpy(dtype=int)
+    return (df["prob"].to_numpy(dtype=float) >= float(threshold)).astype(int)
+
+
+def _confusion_matrix(df: pd.DataFrame, threshold: float, use_existing_pred: bool) -> np.ndarray:
+    y_true = df["y_true"].to_numpy(dtype=int)
+    y_pred = _get_y_pred(df, threshold=threshold, use_existing_pred=use_existing_pred)
+    conf = confusion_from_binary(y_true, y_pred)
+    return np.array([[conf.tn, conf.fp], [conf.fn, conf.tp]], dtype=np.int64)
+
+
+def _save_confusion_matrix(matrix: np.ndarray, title: str, csv_path: Path, png_path: Path | None) -> dict[str, int]:
+    mat_df = pd.DataFrame(
+        matrix,
+        index=["true_0", "true_1"],
+        columns=["pred_0", "pred_1"],
+    )
+    mat_df.to_csv(csv_path)
+
+    if png_path is not None:
+        fig, ax = plt.subplots(figsize=(4, 4))
+        im = ax.imshow(matrix, cmap="Blues")
+        for i in range(2):
+            for j in range(2):
+                ax.text(j, i, str(int(matrix[i, j])), ha="center", va="center", color="black")
+        ax.set_xticks([0, 1], labels=["pred_0", "pred_1"])
+        ax.set_yticks([0, 1], labels=["true_0", "true_1"])
+        ax.set_title(title)
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+        fig.tight_layout()
+        fig.savefig(png_path, dpi=160)
+        plt.close(fig)
+
+    return {
+        "tn": int(matrix[0, 0]),
+        "fp": int(matrix[0, 1]),
+        "fn": int(matrix[1, 0]),
+        "tp": int(matrix[1, 1]),
+    }
+
+
+def _save_confusion_suites(
+    predictions: pd.DataFrame,
+    run_dir: Path,
+    threshold: float,
+    use_existing_pred: bool,
+    save_confusion_plots: bool,
+) -> pd.DataFrame:
+    out_dir = ensure_dir(run_dir / "confusion_matrices")
+    rows: list[dict[str, object]] = []
+
+    overall = _confusion_matrix(predictions, threshold=threshold, use_existing_pred=use_existing_pred)
+    stats = _save_confusion_matrix(
+        overall,
+        title="Overall Confusion Matrix",
+        csv_path=out_dir / "overall.csv",
+        png_path=(out_dir / "overall.png") if save_confusion_plots else None,
+    )
+    rows.append({"group_type": "overall", "group_value": "all", **stats})
+
+    for subject_type, part in predictions.groupby("subject_type"):
+        mat = _confusion_matrix(part, threshold=threshold, use_existing_pred=use_existing_pred)
+        stats = _save_confusion_matrix(
+            mat,
+            title=f"Subject Type {subject_type}",
+            csv_path=out_dir / f"subject_type_{subject_type}.csv",
+            png_path=(out_dir / f"subject_type_{subject_type}.png") if save_confusion_plots else None,
+        )
+        rows.append({"group_type": "subject_type", "group_value": str(subject_type), **stats})
+
+    if "fold_subject" in predictions.columns:
+        for fold_subject, part in predictions.groupby("fold_subject"):
+            mat = _confusion_matrix(part, threshold=threshold, use_existing_pred=use_existing_pred)
+            stats = _save_confusion_matrix(
+                mat,
+                title=f"Fold {fold_subject}",
+                csv_path=out_dir / f"fold_{fold_subject}.csv",
+                png_path=(out_dir / f"fold_{fold_subject}.png") if save_confusion_plots else None,
+            )
+            rows.append({"group_type": "fold_subject", "group_value": str(fold_subject), **stats})
+
+    summary_df = pd.DataFrame(rows)
+    summary_df.to_csv(run_dir / "confusion_summary.csv", index=False)
+    return summary_df
+
+
 def _write_markdown_report(
     run_dir: Path,
     overall_metrics: dict[str, float],
+    patient_metrics: dict[str, float],
     bootstrap_ci: dict[str, dict[str, float]],
+    patient_bootstrap_ci: dict[str, dict[str, float]],
     subject_type_df: pd.DataFrame,
     activity_df: pd.DataFrame,
 ) -> None:
@@ -175,11 +286,32 @@ def _write_markdown_report(
             lines.append(f"- {key}: {value}")
 
     lines.append("")
+    lines.append("## Patient-Only Metrics")
+    if patient_metrics:
+        for key, value in patient_metrics.items():
+            if isinstance(value, float):
+                lines.append(f"- {key}: {value:.6f}")
+            else:
+                lines.append(f"- {key}: {value}")
+    else:
+        lines.append("- _No patient samples available in this run._")
+
+    lines.append("")
     lines.append("## Subject-Bootstrap 95% CI")
     for key, ci in bootstrap_ci.items():
         lines.append(
             f"- {key}: mean={ci['mean']:.6f}, 95% CI [{ci['ci95_low']:.6f}, {ci['ci95_high']:.6f}]"
         )
+
+    lines.append("")
+    lines.append("## Patient-Only Bootstrap 95% CI")
+    if patient_bootstrap_ci:
+        for key, ci in patient_bootstrap_ci.items():
+            lines.append(
+                f"- {key}: mean={ci['mean']:.6f}, 95% CI [{ci['ci95_low']:.6f}, {ci['ci95_high']:.6f}]"
+            )
+    else:
+        lines.append("- _Insufficient patient data for bootstrap._")
 
     lines.append("")
     lines.append("## Subject-Type Breakdown")
@@ -189,6 +321,10 @@ def _write_markdown_report(
     lines.append("## Activity Breakdown")
     lines.append(_table(activity_df))
 
+    lines.append("")
+    lines.append("## Confusion Matrices")
+    lines.append("- Saved under `confusion_matrices/` (overall / subject_type / per_fold)")
+
     (run_dir / "evaluation_report.md").write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -197,19 +333,67 @@ def evaluate_run(cfg: dict[str, Any], checkpoint: str) -> Path:
     predictions = _load_predictions_from_run(run_dir)
 
     threshold = float(cfg["evaluate"]["threshold"])
+    use_existing_pred = bool(cfg["evaluate"].get("use_existing_pred", False))
 
-    overall_metrics = metrics_from_prediction_frame(predictions, threshold=threshold)
-    subject_type_df = _group_metrics(predictions, "subject_type", threshold=threshold)
-    activity_df = _group_metrics(predictions, "activity", threshold=threshold)
-    bootstrap_ci = _build_bootstrap_ci(predictions, cfg, threshold=threshold)
+    if use_existing_pred and "pred" not in predictions.columns:
+        predictions["pred"] = (predictions["prob"].to_numpy() >= threshold).astype(int)
+
+    overall_metrics = metrics_from_prediction_frame(
+        predictions,
+        threshold=threshold,
+        use_existing_pred=use_existing_pred,
+    )
+    subject_type_df = _group_metrics(
+        predictions,
+        "subject_type",
+        threshold=threshold,
+        use_existing_pred=use_existing_pred,
+    )
+    activity_df = _group_metrics(
+        predictions,
+        "activity",
+        threshold=threshold,
+        use_existing_pred=use_existing_pred,
+    )
+    bootstrap_ci = _build_bootstrap_ci(
+        predictions,
+        cfg,
+        threshold=threshold,
+        use_existing_pred=use_existing_pred,
+    )
+
+    patient_df = predictions[predictions["subject_type"] == "P"].copy()
+    patient_metrics = (
+        metrics_from_prediction_frame(patient_df, threshold=threshold, use_existing_pred=use_existing_pred)
+        if not patient_df.empty
+        else {}
+    )
+    patient_bootstrap_ci = _build_bootstrap_ci(
+        patient_df,
+        cfg,
+        threshold=threshold,
+        use_existing_pred=use_existing_pred,
+    )
 
     subject_type_df.to_csv(run_dir / "metrics_by_subject_type.csv", index=False)
     activity_df.to_csv(run_dir / "metrics_by_activity.csv", index=False)
+    save_json(patient_metrics, run_dir / "metrics_patient_only.json")
+
+    confusion_summary_df = _save_confusion_suites(
+        predictions,
+        run_dir=run_dir,
+        threshold=threshold,
+        use_existing_pred=use_existing_pred,
+        save_confusion_plots=bool(cfg["evaluate"].get("save_confusion_plots", True)),
+    )
 
     summary = {
         "run_dir": str(run_dir),
         "overall_metrics": overall_metrics,
+        "patient_only_metrics": patient_metrics,
         "bootstrap_ci": bootstrap_ci,
+        "patient_bootstrap_ci": patient_bootstrap_ci,
+        "confusion_summary_rows": int(len(confusion_summary_df)),
     }
     save_json(summary, run_dir / "evaluation_summary.json")
 
@@ -222,7 +406,15 @@ def evaluate_run(cfg: dict[str, Any], checkpoint: str) -> Path:
         out_dir=run_dir,
     )
 
-    _write_markdown_report(run_dir, overall_metrics, bootstrap_ci, subject_type_df, activity_df)
+    _write_markdown_report(
+        run_dir,
+        overall_metrics,
+        patient_metrics,
+        bootstrap_ci,
+        patient_bootstrap_ci,
+        subject_type_df,
+        activity_df,
+    )
     return run_dir
 
 
@@ -252,6 +444,10 @@ def evaluate_single_checkpoint(cfg: dict[str, Any], checkpoint_path: str) -> Pat
     mean = np.asarray(ckpt["normalization"]["mean"], dtype=np.float32)
     std = np.asarray(ckpt["normalization"]["std"], dtype=np.float32)
 
+    feature_cfg = ckpt.get("feature_config", {})
+    feature_set = str(feature_cfg.get("feature_set", cfg["data"].get("feature_set", "raw")))
+    emg_rms_window = int(feature_cfg.get("emg_rms_window", cfg["data"].get("emg_rms_window", 9)))
+
     threshold = float(ckpt.get("threshold", cfg["evaluate"]["threshold"]))
 
     if ckpt.get("is_majority_baseline", False):
@@ -279,7 +475,14 @@ def evaluate_single_checkpoint(cfg: dict[str, Any], checkpoint_path: str) -> Pat
         device = resolve_device(cfg["train"]["device"])
         model = model.to(device)
 
-        dataset = WindowDataset(repository, test_records, mean, std)
+        dataset = WindowDataset(
+            repository,
+            test_records,
+            mean,
+            std,
+            feature_set=feature_set,
+            emg_rms_window=emg_rms_window,
+        )
         dataloader = create_dataloader(
             dataset,
             batch_size=int(cfg["train"]["batch_size"]),
@@ -295,7 +498,11 @@ def evaluate_single_checkpoint(cfg: dict[str, Any], checkpoint_path: str) -> Pat
             threshold=threshold,
         )
 
-    metrics = metrics_from_prediction_frame(df, threshold=threshold)
+    metrics = metrics_from_prediction_frame(
+        df,
+        threshold=threshold,
+        use_existing_pred=bool(cfg["evaluate"].get("use_existing_pred", False)),
+    )
 
     out_dir = ensure_dir(path.parent / "single_checkpoint_eval")
     df.to_csv(out_dir / "predictions.csv", index=False)

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import torch
 from torch import nn
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 
 class ResidualDilatedBlock(nn.Module):
@@ -68,6 +69,8 @@ class AttentionPooling(nn.Module):
 class DualBranchTransformerClassifier(nn.Module):
     def __init__(
         self,
+        mocap_in_dim: int,
+        emg_in_dim: int,
         mocap_channels: int,
         emg_channels: int,
         transformer_layers: int,
@@ -78,9 +81,11 @@ class DualBranchTransformerClassifier(nn.Module):
         super().__init__()
         self.use_emg = use_emg
 
-        self.mocap_branch = TemporalBranch(66, mocap_channels, dropout=dropout)
-        if use_emg:
-            self.emg_branch = TemporalBranch(4, emg_channels, dropout=dropout)
+        self.mocap_in_dim = int(mocap_in_dim)
+        self.emg_in_dim = int(emg_in_dim)
+        self.mocap_branch = TemporalBranch(self.mocap_in_dim, mocap_channels, dropout=dropout)
+        if use_emg and self.emg_in_dim > 0:
+            self.emg_branch = TemporalBranch(self.emg_in_dim, emg_channels, dropout=dropout)
             fusion_dim = mocap_channels + emg_channels
         else:
             self.emg_branch = None
@@ -95,7 +100,11 @@ class DualBranchTransformerClassifier(nn.Module):
             batch_first=True,
             norm_first=True,
         )
-        self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=transformer_layers)
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=transformer_layers,
+            enable_nested_tensor=False,
+        )
         self.pool = AttentionPooling(fusion_dim)
         self.classifier = nn.Sequential(
             nn.LayerNorm(fusion_dim),
@@ -104,27 +113,120 @@ class DualBranchTransformerClassifier(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        mocap = x[..., :66]
+        mocap = x[..., : self.mocap_in_dim]
         mocap_feat = self.mocap_branch(mocap)
 
         if self.use_emg and self.emg_branch is not None:
-            emg = x[..., 66:70]
+            emg = x[..., self.mocap_in_dim : self.mocap_in_dim + self.emg_in_dim]
             emg_feat = self.emg_branch(emg)
             feat = torch.cat([mocap_feat, emg_feat], dim=1)
         else:
             feat = mocap_feat
 
         feat = feat.transpose(1, 2)  # [B, T, C]
-        feat = self.transformer(feat)
+        if feat.device.type != "cpu":
+            # DGX Spark (aarch64 / GB10 / PyTorch 2.10+cu128): Flash-SDP and
+            # MemEfficient-SDP kernels can deadlock during backward on this
+            # hardware+driver combo.  Force math SDP to avoid the hang.
+            with sdpa_kernel(SDPBackend.MATH):
+                feat = self.transformer(feat)
         pooled = self.pool(feat)
         logits = self.classifier(pooled).squeeze(-1)
         return logits
 
 
-class SingleBranchTCNClassifier(nn.Module):
-    def __init__(self, channels: int, dropout: float) -> None:
+class EarlyFusionTemporalClassifier(nn.Module):
+    def __init__(
+        self,
+        input_dim: int,
+        fusion_channels: int,
+        transformer_layers: int,
+        transformer_heads: int,
+        dropout: float,
+    ) -> None:
         super().__init__()
-        self.branch = TemporalBranch(66, channels, dropout=dropout)
+        self.input_dim = int(input_dim)
+        self.branch = TemporalBranch(self.input_dim, fusion_channels, dropout=dropout)
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=fusion_channels,
+            nhead=transformer_heads,
+            dim_feedforward=fusion_channels * 4,
+            dropout=dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=transformer_layers,
+            enable_nested_tensor=False,
+        )
+        self.pool = AttentionPooling(fusion_channels)
+        self.classifier = nn.Sequential(
+            nn.LayerNorm(fusion_channels),
+            nn.Dropout(dropout),
+            nn.Linear(fusion_channels, 1),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        feat = self.branch(x).transpose(1, 2)
+        if feat.device.type != "cpu":
+            # DGX Spark (aarch64 / GB10 / PyTorch 2.10+cu128): Flash-SDP and
+            # MemEfficient-SDP kernels can deadlock during backward on this
+            # hardware+driver combo.  Force math SDP to avoid the hang.
+            with sdpa_kernel(SDPBackend.MATH):
+                feat = self.transformer(feat)
+        pooled = self.pool(feat)
+        logits = self.classifier(pooled).squeeze(-1)
+        return logits
+
+
+class LateFusionDualHeadClassifier(nn.Module):
+    def __init__(
+        self,
+        mocap_in_dim: int,
+        emg_in_dim: int,
+        mocap_channels: int,
+        emg_channels: int,
+        dropout: float,
+    ) -> None:
+        super().__init__()
+        self.mocap_in_dim = int(mocap_in_dim)
+        self.emg_in_dim = int(emg_in_dim)
+        self.mocap_branch = TemporalBranch(self.mocap_in_dim, mocap_channels, dropout=dropout)
+        self.emg_branch = TemporalBranch(self.emg_in_dim, emg_channels, dropout=dropout)
+        self.mocap_pool = AttentionPooling(mocap_channels)
+        self.emg_pool = AttentionPooling(emg_channels)
+        self.mocap_head = nn.Sequential(
+            nn.LayerNorm(mocap_channels),
+            nn.Dropout(dropout),
+            nn.Linear(mocap_channels, 1),
+        )
+        self.emg_head = nn.Sequential(
+            nn.LayerNorm(emg_channels),
+            nn.Dropout(dropout),
+            nn.Linear(emg_channels, 1),
+        )
+        self.alpha_logit = nn.Parameter(torch.tensor(0.0))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        mocap = x[..., : self.mocap_in_dim]
+        emg = x[..., self.mocap_in_dim : self.mocap_in_dim + self.emg_in_dim]
+
+        mocap_feat = self.mocap_branch(mocap).transpose(1, 2)
+        emg_feat = self.emg_branch(emg).transpose(1, 2)
+
+        mocap_logit = self.mocap_head(self.mocap_pool(mocap_feat)).squeeze(-1)
+        emg_logit = self.emg_head(self.emg_pool(emg_feat)).squeeze(-1)
+        alpha = torch.sigmoid(self.alpha_logit)
+        return alpha * mocap_logit + (1.0 - alpha) * emg_logit
+
+
+class SingleBranchTCNClassifier(nn.Module):
+    def __init__(self, mocap_in_dim: int, channels: int, dropout: float) -> None:
+        super().__init__()
+        self.mocap_in_dim = int(mocap_in_dim)
+        self.branch = TemporalBranch(self.mocap_in_dim, channels, dropout=dropout)
         self.pool = nn.AdaptiveAvgPool1d(1)
         self.classifier = nn.Sequential(
             nn.LayerNorm(channels),
@@ -133,7 +235,7 @@ class SingleBranchTCNClassifier(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        mocap = x[..., :66]
+        mocap = x[..., : self.mocap_in_dim]
         feat = self.branch(mocap)  # [B, C, T]
         pooled = self.pool(feat).squeeze(-1)
         logits = self.classifier(pooled).squeeze(-1)
@@ -161,9 +263,24 @@ class MajorityBaseline:
 def build_model(model_cfg: dict) -> nn.Module | MajorityBaseline:
     variant = model_cfg["variant"]
     dropout = float(model_cfg["dropout"])
+    mocap_in_dim = int(model_cfg.get("mocap_input_dim", 66))
+    emg_in_dim = int(model_cfg.get("emg_input_dim", 4))
+    total_input_dim = int(model_cfg.get("total_input_dim", mocap_in_dim + emg_in_dim))
 
-    if variant == "dual_branch_transformer":
+    if variant == "early_fusion_temporal":
+        fusion_channels = int(model_cfg.get("fusion_channels", model_cfg.get("mocap_channels", 128)))
+        return EarlyFusionTemporalClassifier(
+            input_dim=total_input_dim,
+            fusion_channels=fusion_channels,
+            transformer_layers=int(model_cfg["transformer_layers"]),
+            transformer_heads=int(model_cfg["transformer_heads"]),
+            dropout=dropout,
+        )
+
+    if variant in {"middle_fusion_dual_branch", "dual_branch_transformer"}:
         return DualBranchTransformerClassifier(
+            mocap_in_dim=mocap_in_dim,
+            emg_in_dim=emg_in_dim,
             mocap_channels=int(model_cfg["mocap_channels"]),
             emg_channels=int(model_cfg["emg_channels"]),
             transformer_layers=int(model_cfg["transformer_layers"]),
@@ -173,6 +290,8 @@ def build_model(model_cfg: dict) -> nn.Module | MajorityBaseline:
         )
     if variant == "dual_branch_no_emg":
         return DualBranchTransformerClassifier(
+            mocap_in_dim=mocap_in_dim,
+            emg_in_dim=emg_in_dim,
             mocap_channels=int(model_cfg["mocap_channels"]),
             emg_channels=int(model_cfg["emg_channels"]),
             transformer_layers=int(model_cfg["transformer_layers"]),
@@ -180,8 +299,19 @@ def build_model(model_cfg: dict) -> nn.Module | MajorityBaseline:
             dropout=dropout,
             use_emg=False,
         )
+    if variant == "late_fusion_dual_head":
+        if emg_in_dim <= 0:
+            raise ValueError("late_fusion_dual_head requires emg_input_dim > 0")
+        return LateFusionDualHeadClassifier(
+            mocap_in_dim=mocap_in_dim,
+            emg_in_dim=emg_in_dim,
+            mocap_channels=int(model_cfg["mocap_channels"]),
+            emg_channels=int(model_cfg["emg_channels"]),
+            dropout=dropout,
+        )
     if variant == "single_branch_tcn":
         return SingleBranchTCNClassifier(
+            mocap_in_dim=mocap_in_dim,
             channels=int(model_cfg["mocap_channels"]),
             dropout=dropout,
         )

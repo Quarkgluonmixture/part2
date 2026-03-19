@@ -31,6 +31,14 @@ def confusion_from_binary(y_true: np.ndarray, y_pred: np.ndarray) -> BinaryConfu
     return BinaryConfusion(tp=tp, tn=tn, fp=fp, fn=fn)
 
 
+def _auc_integral(y: np.ndarray, x: np.ndarray) -> float:
+    # NumPy 2.4+ removed np.trapz; prefer np.trapezoid with backward fallback.
+    trapezoid = getattr(np, "trapezoid", None)
+    if trapezoid is not None:
+        return float(trapezoid(y, x))
+    return float(np.trapz(y, x))
+
+
 def roc_auc_score_np(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     y_true = y_true.astype(int)
     if np.unique(y_true).size < 2:
@@ -51,7 +59,7 @@ def roc_auc_score_np(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     tpr = np.concatenate([[0.0], tpr, [1.0]])
     fpr = np.concatenate([[0.0], fpr, [1.0]])
 
-    return float(np.trapz(tpr, fpr))
+    return _auc_integral(tpr, fpr)
 
 
 def pr_auc_score_np(y_true: np.ndarray, y_prob: np.ndarray) -> float:
@@ -72,13 +80,20 @@ def pr_auc_score_np(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     precision = np.concatenate([[1.0], precision])
     recall = np.concatenate([[0.0], recall])
 
-    return float(np.trapz(precision, recall))
+    return _auc_integral(precision, recall)
 
 
 def compute_binary_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0.5) -> dict[str, float]:
     y_true = y_true.astype(int)
     y_prob = y_prob.astype(np.float64)
     y_pred = (y_prob >= threshold).astype(int)
+    return compute_binary_metrics_from_pred(y_true=y_true, y_pred=y_pred, y_prob=y_prob)
+
+
+def compute_binary_metrics_from_pred(y_true: np.ndarray, y_pred: np.ndarray, y_prob: np.ndarray) -> dict[str, float]:
+    y_true = y_true.astype(int)
+    y_pred = y_pred.astype(int)
+    y_prob = y_prob.astype(np.float64)
 
     conf = confusion_from_binary(y_true, y_pred)
 
@@ -115,11 +130,18 @@ def compute_binary_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: fl
     }
 
 
-def metrics_from_prediction_frame(df: pd.DataFrame, threshold: float = 0.5) -> dict[str, float]:
+def metrics_from_prediction_frame(
+    df: pd.DataFrame,
+    threshold: float = 0.5,
+    use_existing_pred: bool = False,
+) -> dict[str, float]:
     if df.empty:
         raise ValueError("Prediction DataFrame is empty")
     y_true = df["y_true"].to_numpy(dtype=int)
     y_prob = df["prob"].to_numpy(dtype=float)
+    if use_existing_pred and "pred" in df.columns:
+        y_pred = df["pred"].to_numpy(dtype=int)
+        return compute_binary_metrics_from_pred(y_true=y_true, y_pred=y_pred, y_prob=y_prob)
     return compute_binary_metrics(y_true, y_prob, threshold=threshold)
 
 

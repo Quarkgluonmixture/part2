@@ -1,0 +1,2 @@
+run_name,run_dir,variant,feature_set,overall_macro_f1,overall_f1_pos,patient_f1_pos,patient_recall_pos,patient_zero_f1_fold_count
+F_E,outputs/dgx_fusion_early_final,E,engineered,0.5865480067923782,0.3780313837375178,0.4652183454026771,0.4472573839662447,0

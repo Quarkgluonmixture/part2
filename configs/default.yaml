@@ -2,6 +2,8 @@ data:
   roots:
     - train
     - validation
+  feature_set: raw
+  emg_rms_window: 9
 
 window:
   size: 180
@@ -15,10 +17,17 @@ cv:
   val_min_subjects: 1
 
 model:
-  # Options: dual_branch_transformer, single_branch_tcn, dual_branch_no_emg, majority_baseline
-  variant: dual_branch_transformer
+  # Options:
+  # - early_fusion_temporal
+  # - middle_fusion_dual_branch (alias: dual_branch_transformer)
+  # - late_fusion_dual_head
+  # - single_branch_tcn
+  # - dual_branch_no_emg
+  # - majority_baseline
+  variant: middle_fusion_dual_branch
   mocap_channels: 128
   emg_channels: 32
+  fusion_channels: 160
   transformer_layers: 2
   transformer_heads: 4
   dropout: 0.2
@@ -39,12 +48,21 @@ train:
   run_name: null
   threshold: 0.5
   save_train_predictions: false
+  threshold_tuning:
+    enabled: true
+    min: 0.1
+    max: 0.9
+    step: 0.02
+  weighted_sampler:
+    enabled: true
 
 evaluate:
   threshold: 0.5
   bootstrap_iters: 1000
   bootstrap_seed: 123
   top_error_plots: 8
+  use_existing_pred: true
+  save_confusion_plots: true
 
 predict:
   checkpoint: auto

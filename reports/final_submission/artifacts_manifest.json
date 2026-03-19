@@ -1,0 +1,261 @@
+{
+  "generated_at_utc": "2026-03-19T09:46:16.908927+00:00",
+  "file_count": 51,
+  "files": [
+    {
+      "path": "configs/effective_config_primary.yaml",
+      "size_bytes": 1011,
+      "sha256": "e88d26c56880644cd7b5c8843c61aeb7ac6be716eede4b1f3e4dff407f1ce92d"
+    },
+    {
+      "path": "configs/fusion_early.yaml",
+      "size_bytes": 537,
+      "sha256": "9f5db8f0b93561ad3c19f3c9b80a669b7f55076e6db807b2f9485ab1a68fd9b6"
+    },
+    {
+      "path": "configs/fusion_late.yaml",
+      "size_bytes": 507,
+      "sha256": "3d661e488d7bb9e08101733cee440ba2e4f9914de1cefedafea346e0ab23e1e0"
+    },
+    {
+      "path": "configs/fusion_middle.yaml",
+      "size_bytes": 560,
+      "sha256": "563b5eb5fed0d4e128f2b40399b0c30171cab129bd48024cc7034f316206ab37"
+    },
+    {
+      "path": "configs/main.yaml",
+      "size_bytes": 177,
+      "sha256": "d4faa3b68f8d687db57c7452da1935c29b849af9d9477d684203e537e7d323de"
+    },
+    {
+      "path": "figures/confusion_fold_C202.png",
+      "size_bytes": 21175,
+      "sha256": "eb26750bb91c906c2c453c5d49ee900e88e2d7848c4c9fb0f9bf7ca819f9954d"
+    },
+    {
+      "path": "figures/confusion_fold_C256.png",
+      "size_bytes": 21275,
+      "sha256": "a1c6431f9aa5258e076c26bf2288c59e81527620ba180a49f5c07a26aa289895"
+    },
+    {
+      "path": "figures/confusion_fold_C382.png",
+      "size_bytes": 23092,
+      "sha256": "3a039f8e6fa50ff2d1d9f6bba58cba6d112622885d84fbbb92d0077056989ac5"
+    },
+    {
+      "path": "figures/confusion_fold_C544.png",
+      "size_bytes": 17739,
+      "sha256": "835632c48e112532408420ed3d32ece3d4b9f58d0b946e759d543a9f581103e3"
+    },
+    {
+      "path": "figures/confusion_fold_C56.png",
+      "size_bytes": 17910,
+      "sha256": "01e22f0537ab3c399275201641798960dce8d58286e711e19f85f3bf3df84c89"
+    },
+    {
+      "path": "figures/confusion_fold_C67.png",
+      "size_bytes": 19527,
+      "sha256": "21baa7d1eb7327cd92eb8fba80f166af0bc34a7064482977a282e7ee24286b3a"
+    },
+    {
+      "path": "figures/confusion_fold_C709.png",
+      "size_bytes": 21358,
+      "sha256": "d093eaa446775c73cfe5e1e19855eb2a3b8e3b7fae9e90c4cfab6851f81002b8"
+    },
+    {
+      "path": "figures/confusion_fold_C788.png",
+      "size_bytes": 21183,
+      "sha256": "c6ed8a5228db15925e7c7312a5ead650ddfedd91cb852d3a52e1acacf5295149"
+    },
+    {
+      "path": "figures/confusion_fold_C93.png",
+      "size_bytes": 18255,
+      "sha256": "44a03796f69ad7a091a361ce1dca0029bdc0572c9503978a452318240f62da7e"
+    },
+    {
+      "path": "figures/confusion_fold_P113.png",
+      "size_bytes": 21271,
+      "sha256": "37d9d464e153ccc9f0594b0bbe304d1d5b6dac7d339c8d2bf9cba4cbf505b5a8"
+    },
+    {
+      "path": "figures/confusion_fold_P191.png",
+      "size_bytes": 20699,
+      "sha256": "b92a2917a038030d98f01241f597067efb6135b714fecaa64cff707daf6e8e98"
+    },
+    {
+      "path": "figures/confusion_fold_P299.png",
+      "size_bytes": 20801,
+      "sha256": "51b366671a2cdd45010eeecfcde02d2b90340e9a6fac53c11f4ce8dc802ab34f"
+    },
+    {
+      "path": "figures/confusion_fold_P300.png",
+      "size_bytes": 23360,
+      "sha256": "0f4fa1b20259a8db22bfc677253977c67201b78f680702f9227d897c7b364461"
+    },
+    {
+      "path": "figures/confusion_fold_P336.png",
+      "size_bytes": 20448,
+      "sha256": "de9144534ffce6e357774c85fabf3e5dd5a90585fe943b844f43e95b4100250b"
+    },
+    {
+      "path": "figures/confusion_fold_P342.png",
+      "size_bytes": 19793,
+      "sha256": "925d02f815f1c9527c7a6702d712c45e2c80e36ee0204c6b305b725122e5125e"
+    },
+    {
+      "path": "figures/confusion_fold_P487.png",
+      "size_bytes": 23023,
+      "sha256": "097f9b6a086df1e020527366d4918177e7fcda9344f22b1537cfa48349e4ac85"
+    },
+    {
+      "path": "figures/confusion_fold_P492.png",
+      "size_bytes": 23330,
+      "sha256": "ea9742d0a423c56426c5f259177f90298f735b90c4b94ea2ab55d1026f1a2181"
+    },
+    {
+      "path": "figures/confusion_fold_P531.png",
+      "size_bytes": 23009,
+      "sha256": "7e6cd7e7c6a41abfd71dcd19a8c4688e95d2a5ef5840523cfe44b94a525f2afc"
+    },
+    {
+      "path": "figures/confusion_fold_P54.png",
+      "size_bytes": 19886,
+      "sha256": "1c92ca130fb358c3590a9f23f7e16a9b2e16a39c79f0a99c17bddd2013d7c9c5"
+    },
+    {
+      "path": "figures/confusion_fold_P649.png",
+      "size_bytes": 20099,
+      "sha256": "9c97748dc73be31bb6b9f564438f078d1a33bf739c221f0a64a14549a71a949a"
+    },
+    {
+      "path": "figures/confusion_fold_P699.png",
+      "size_bytes": 21126,
+      "sha256": "ba20b1681088400ece722f84100e571e1676e855fd1542aa989d1712ea8a784f"
+    },
+    {
+      "path": "figures/confusion_fold_P890.png",
+      "size_bytes": 20293,
+      "sha256": "4bfae992afaa0a3f6161c3cf2cc6715c90f641511983b7f0a0eb7870276f9759"
+    },
+    {
+      "path": "figures/confusion_fold_P921.png",
+      "size_bytes": 23145,
+      "sha256": "e734f6d398fb9c16abb3fd0f31f73e0d90d69e3510aa2936cd4d0f020e0f40a3"
+    },
+    {
+      "path": "figures/confusion_overall.png",
+      "size_bytes": 27233,
+      "sha256": "ed4335409f5d912e5588f981be70f03200ab1f86c8dd3b59549414c611237be3"
+    },
+    {
+      "path": "figures/confusion_subject_type_C.png",
+      "size_bytes": 26214,
+      "sha256": "648203a16a4b2dc12cf19ff8f8cfc9b2f2bc00552500ab6c06fedc2bbecf4bb4"
+    },
+    {
+      "path": "figures/confusion_subject_type_P.png",
+      "size_bytes": 27482,
+      "sha256": "28d4eee29d5357c8dcebcd9576d35f0eb22934561fc0df082578e4bb992e7f4b"
+    },
+    {
+      "path": "part2_report.md",
+      "size_bytes": 10478,
+      "sha256": "e174fd199ae7cafadaebcd39d08a8733f4b65ad1d10dd3aacad1b8f89964276a"
+    },
+    {
+      "path": "part2_report.pdf",
+      "size_bytes": 45464,
+      "sha256": "a2ef2f6e6ff469832b15e7d6451f8db2d5b7b2040fe666026e16a6ff912c6ffc"
+    },
+    {
+      "path": "reproduce_commands.sh",
+      "size_bytes": 874,
+      "sha256": "a0ed6c4c75da31a50adbaf55b929cf04de75e8694b2a8bd092275e4f844e19b5"
+    },
+    {
+      "path": "source_refs.txt",
+      "size_bytes": 1077,
+      "sha256": "6652cdb01ccfea191785c9eebfe8c0ed6b963522983474d7fda8d82d105b14e0"
+    },
+    {
+      "path": "tables/baseline_ablation_comparison.csv",
+      "size_bytes": 454,
+      "sha256": "edb43cb1cd4bd5cbb07c656afd739a47e629899330bfbf5032b8d2e1a02d8ddc"
+    },
+    {
+      "path": "tables/confusion_overall.csv",
+      "size_bytes": 391,
+      "sha256": "e4463d1aefcc397e17b213c23e5a1dae01646a0978f0859ebd898f6b064dd3e8"
+    },
+    {
+      "path": "tables/confusion_per_fold.csv",
+      "size_bytes": 4674,
+      "sha256": "f989d81dba819f8191e72543f73b3aa76152778cb656cb5a818267f1f751314e"
+    },
+    {
+      "path": "tables/confusion_subject_type.csv",
+      "size_bytes": 554,
+      "sha256": "015612022afb22f27fcfc216d24e1687b1787ff0426199d3f7a046d6a9629cb0"
+    },
+    {
+      "path": "tables/controlled_group_comparison.csv",
+      "size_bytes": 1058,
+      "sha256": "2f9c9c03a667745c9406a770cad88f597d02eb875c6682c67cf91126c7e0d5ef"
+    },
+    {
+      "path": "tables/fusion_comparison.csv",
+      "size_bytes": 389,
+      "sha256": "10d5655ade7c24acee380110e8a0881fcdd8b892c14db77166008999ef40bc53"
+    },
+    {
+      "path": "tables/optimization_summary.csv",
+      "size_bytes": 256,
+      "sha256": "9b59616065396eca96c49cf0503bb15ec7afda9ee9f3ba07d41f2be8907efd44"
+    },
+    {
+      "path": "tables/primary_activity_metrics.csv",
+      "size_bytes": 2483,
+      "sha256": "0b537bb3ff8f31ab9a3c644f907a76e6b800a2b36e34bcff7b0f4dacd4e114d1"
+    },
+    {
+      "path": "tables/primary_bootstrap_ci.csv",
+      "size_bytes": 506,
+      "sha256": "f61b86b2568dda46ae9a0494ab6feaa873e5a1b22080d30b1746bde4239461b6"
+    },
+    {
+      "path": "tables/primary_error_cases.csv",
+      "size_bytes": 387,
+      "sha256": "4007434fea45fe154c91c109d53b78b528bf87741e6fd257f5c69b2f51658ec6"
+    },
+    {
+      "path": "tables/primary_overall_metrics.csv",
+      "size_bytes": 415,
+      "sha256": "bfedb6c6472781be8e50f779a9a29ff9c08b236850b173068f003426148baec4"
+    },
+    {
+      "path": "tables/primary_patient_metrics.csv",
+      "size_bytes": 416,
+      "sha256": "0fef7c4808f8963bbcc58712b54bac69056ea3703a2cc1c676931b076eae27a0"
+    },
+    {
+      "path": "tables/primary_patient_zero_f1_folds.csv",
+      "size_bytes": 24,
+      "sha256": "e54b4eed6656490d42ab140241883fcdb4e8cc3a88919fc2c43528ad43c9da0a"
+    },
+    {
+      "path": "tables/stageAB_summary.csv",
+      "size_bytes": 1440,
+      "sha256": "184f658f5043abbf03da2865bf1af9df367fd0d4f1075b0b35fcbd2563bc90fb"
+    },
+    {
+      "path": "tables/stagec_rescue_summary.csv",
+      "size_bytes": 193,
+      "sha256": "5f94036db1349c2cf15ef9b2feffc42541b8f8cd7881a69c1d432dd7e8052c8e"
+    },
+    {
+      "path": "tables/stagec_screen_summary.csv",
+      "size_bytes": 762,
+      "sha256": "18dc26730b80d7d82dd24f02e0bc221b2b73b24f8994043328ee399d5ceb49c1"
+    }
+  ]
+}

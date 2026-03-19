@@ -1,0 +1,11 @@
+train:
+  run_name: main_dual_branch_v2
+  device: auto
+  amp: true
+  batch_size: 64
+  num_workers: 0
+  pin_memory: false
+
+evaluate:
+  bootstrap_iters: 1000
+  top_error_plots: 12
