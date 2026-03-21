@@ -14,3 +14,10 @@ logs/
 train/*.mat
 validation/*.mat
 README-CoordinateData.docx
+
+# Coursework/private working outputs
+comp0053_final/
+reports/
+COMP0053_Part2_CW2_Execution_Playbook.md
+DGX_SPARK_MACHINE_QUIRKS.md
+mission.md
